@@ -14,59 +14,102 @@ let Player = {
     isAlive: true,
     autoMoveCount: 0,
     autoMoveDirection: 0,
+    dual: false,           // rescued a captured ship: two fighters side by side
+    beingCaptured: false,  // being pulled up by a tractor beam
+    capturedLoss: false,   // last life was lost to a capture (no explosion)
+    halfLoss: null,        // {x, y} of a dual-fighter half that just got destroyed
+
+    totalWidth: function totalWidth() {
+      return Player.dual ? Player.width * 2 : Player.width;
+    },
+
+    canAct: function canAct() {
+      return Player.isAlive && !Player.beingCaptured;
+    },
 
     moveLeft:
     function moveLeft() {
-        if(Player.x > 0 && Player.isAlive){
+        if(Player.x > 0 && Player.canAct()){
             Player.x -= 5;
         }
   },
     moveRight: function moveRight() {
-        if(Player.x < (600 - Player.width) && Player.isAlive){
+        if(Player.x < (600 - Player.totalWidth()) && Player.canAct()){
             Player.x += 5;
         }
   },
+    // One volley = one bullet, or two side by side with a dual fighter
+    fireVolley: function fireVolley() {
+      let ships = Player.dual ? 2 : 1;
+      for(let s = 0; s < ships; s++){
+        let newBullet = Object.assign({}, bullet); // create a new bullet object
+        newBullet.x = Player.x + 8 + s * Player.width; // set the starting position
+        newBullet.y = Player.y - 10;
+        bullets.push(newBullet); // add the bullet to the array of active bullets
+      }
+      playSound('shoot');
+    },
+
     shoot: function shoot() {
+      if(!Player.canAct()){
+        return;
+      }
       if(!Player.fireBullet1){
         Player.fireBullet1 = true;
         Player.bulletWait = 0;
-        let newBullet = Object.assign({}, bullet); // create a new bullet object
-        newBullet.x = Player.x + 8 ; // set the starting position
-        newBullet.y = Player.y - 10;
-        bullets.push(newBullet); // add the bullet to the array of active bullets
-        playSound('shoot');
+        Player.fireVolley();
       }
       if(!Player.fireBullet2 && Player.bulletWait > 300){
         Player.fireBullet2 = true;
-        let newBullet = Object.assign({}, bullet); // create a new bullet object
-        newBullet.x = Player.x + 8; // set the starting position
-        newBullet.y = Player.y - 10;
-        bullets.push(newBullet); // add the bullet to the array of active bullets
-        playSound('shoot');
+        Player.fireVolley();
       }
 
     },
 
+    // Something hit the player at horizontal position hitX. A dual fighter
+    // only loses the half that was hit; a single ship loses a life.
+    takeHit: function takeHit(hitX) {
+      if(Player.dual){
+        let leftHit = hitX < Player.x + Player.width;
+        Player.halfLoss = {x: leftHit ? Player.x : Player.x + Player.width, y: Player.y};
+        if(leftHit){
+          Player.x += Player.width;
+        }
+        Player.dual = false;
+        playSound('playerDeath');
+        return;
+      }
+      Player.onDeath();
+    },
+
     checkCollision: function checkCollision(){
+      if(!this.canAct()){
+        return;
+      }
       for(let i = 0; i < Wave.enemies.length; i++){
         let enemy = Wave.enemies[i];
         if(enemy.isAlive
+           && !enemy.attachedTo && !enemy.rising
            && enemy.x + enemy.width >= this.x
-           && enemy.x < this.x + this.width
+           && enemy.x < this.x + this.totalWidth()
            && enemy.y + enemy.height >= this.y
+           && enemy.y < this.y + this.height
             ){
               enemy.isAlive = false;
-              enemyBullets = [];
-              this.onDeath();
+              this.takeHit(enemy.x + enemy.width / 2);
+              if(!this.isAlive){
+                return;
+              }
         }
       }
     },
 
     onDeath: function onDeath(){
       this.lives -= 1;
-      this.x = 300,
+      this.x = 300;
       this.isAlive = false;
-      this.y = 550,
+      this.y = 500;
+      enemyBullets = [];
       playSound('playerDeath');
     },
 
@@ -75,7 +118,7 @@ let Player = {
         Player.fireBullet1 = false;
         Player.bulletWait = 0;
       }
-      if(bullets.length <= 1){
+      if(bullets.length <= (Player.dual ? 2 : 1)){
           Player.fireBullet2 = false;
       }
 
@@ -115,6 +158,11 @@ let Player = {
     Player.score = 0;
     Player.hits = 0;
     Player.miss = 0;
+    Player.isAlive = true;
+    Player.dual = false;
+    Player.beingCaptured = false;
+    Player.capturedLoss = false;
+    Player.halfLoss = null;
   }
     
   }

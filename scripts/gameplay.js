@@ -34,6 +34,17 @@ MyGame.screens['game-page'] = (function(game, systems, input, graphics, renderer
     }, graphics);
 
 
+    // Explosion for one half of a dual fighter
+    let halfExplosion = renderer.AnimatedModel({
+        spriteSheet: 'images/playerExplosion.png',
+        spriteCount: 4,
+        spriteTime: [500, 500, 500, 1000],
+        repeat: false,
+    }, graphics);
+    let halfExplosionAt = null;
+    let halfExplosionTime = 0;
+    let beamClock = 0;
+
     let BeeAnimationRenderer = renderer.AnimatedModel({
         spriteSheet: 'images/bee_sprite_sheet.png',
         spriteCount: 2,
@@ -62,7 +73,31 @@ MyGame.screens['game-page'] = (function(game, systems, input, graphics, renderer
         repeat: true,
     }, graphics);
 
+    function newExplosion(owner){
+        return {
+            manager: renderer.AnimatedModel({
+                spriteSheet: 'images/enemy_explosion_sheet.png',
+                spriteCount: 5,
+                spriteTime: [50, 50, 50, 50,50],
+                repeat: false,
+            }, graphics),
+            used: false,
+            owner: owner,
+        };
+    }
+
+    // Enemies can be added mid-round (a captured ship), so keep one
+    // explosion per enemy, matched by object rather than just by index.
+    function syncEnemyExplosions(){
+        for(let i = 0; i < Wave.enemies.length; i++){
+            if(!EnemyExplosions[i] || EnemyExplosions[i].owner !== Wave.enemies[i]){
+                EnemyExplosions[i] = newExplosion(Wave.enemies[i]);
+            }
+        }
+    }
+
     function updateEnemyExplosions(elapsedTime){
+        syncEnemyExplosions();
         for(let i=0;i<Wave.enemies.length;i++){
             if(!Wave.enemies[i].isAlive){
                 EnemyExplosions[i].manager.update(elapsedTime)
@@ -72,17 +107,7 @@ MyGame.screens['game-page'] = (function(game, systems, input, graphics, renderer
 
     function getEnemyExplosions(){
         EnemyExplosions = [];
-        for(let i = 0; i<Wave.enemies.length; i++){
-            EnemyExplosions.push({
-                manager: renderer.AnimatedModel({
-                    spriteSheet: 'images/enemy_explosion_sheet.png',
-                    spriteCount: 5,
-                    spriteTime: [50, 50, 50, 50,50],
-                    repeat: false,
-                }, graphics),
-                used: false,
-            })
-        }
+        syncEnemyExplosions();
     }
 
 
@@ -98,6 +123,7 @@ MyGame.screens['game-page'] = (function(game, systems, input, graphics, renderer
                 readyState = false;
                 if(!Player.isAlive){
                     Player.isAlive = true;
+                    Player.capturedLoss = false;
                 }
             }
             if(!Player.isAlive){
@@ -113,6 +139,20 @@ MyGame.screens['game-page'] = (function(game, systems, input, graphics, renderer
            updateBullets(elapsedTime);
         }
         updateEnemyExplosions(elapsedTime);
+        beamClock += elapsedTime / 1000;
+        if(Player.halfLoss){
+            halfExplosion.init();
+            halfExplosionAt = {x: Player.halfLoss.x, y: Player.halfLoss.y, width: Player.width, height: Player.height};
+            halfExplosionTime = 2400;
+            Player.halfLoss = null;
+        }
+        if(halfExplosionAt){
+            halfExplosion.update(elapsedTime);
+            halfExplosionTime -= elapsedTime;
+            if(halfExplosionTime <= 0){
+                halfExplosionAt = null;
+            }
+        }
         if(Player.isAlive){
             updateEnemyBullets();
             Player.updateBullets();
@@ -124,6 +164,7 @@ MyGame.screens['game-page'] = (function(game, systems, input, graphics, renderer
             DamagedBossAnimationRenderer.update(elapsedTime);
         }
         else{
+            Wave.recallDivers();
             if(Player.lives != 0){
                 playerExplosion.update(elapsedTime);
                 readyState = true;
@@ -164,6 +205,9 @@ MyGame.screens['game-page'] = (function(game, systems, input, graphics, renderer
             graphics.drawBullets(enemyBullets);
             if(readyState){
                 graphics.drawReady();
+                if(Player.capturedLoss){
+                    graphics.drawFighterCaptured();
+                }
             }
             if(Player.fireBullet1){
                 graphics.drawBullets(bullets);
@@ -171,9 +215,32 @@ MyGame.screens['game-page'] = (function(game, systems, input, graphics, renderer
             if(Player.lives == 0){
                 graphics.drawGameOver();
             }
+            syncEnemyExplosions();
+            // Tractor beams go behind the ships
             for(let i = 0; i < Wave.enemies.length; i++){
                 let item = Wave.enemies[i];
-                if(item.type === 'bee' ){
+                if(item.isAlive && item.diveState === 'beam'){
+                    graphics.drawTractorBeam(item.x + item.width / 2, item.y + item.height,
+                        Player.y + Player.height, item.beamProgress, beamClock);
+                }
+            }
+            for(let i = 0; i < Wave.enemies.length; i++){
+                let item = Wave.enemies[i];
+                if(item.type === 'captive'){
+                    if(item.isAlive){
+                        // your own ship, flipped to face down; red once it's been taken
+                        graphics.drawShip(Player.image, item.x, item.y, item.width, item.height,
+                            Math.PI + item.rotation, !item.rising);
+                    }
+                    else if(!EnemyExplosions[i].used){
+                        EnemyExplosions[i].manager.init();
+                        EnemyExplosions[i].used = true;
+                    }
+                    else{
+                        EnemyExplosions[i].manager.render(item);
+                    }
+                }
+                else if(item.type === 'bee' ){
                     if(item.isAlive){
                         BeeAnimationRenderer.render(item)
                     }
@@ -222,11 +289,24 @@ MyGame.screens['game-page'] = (function(game, systems, input, graphics, renderer
                 }
     
             }
+            if(Wave.rescueShip){
+                let r = Wave.rescueShip;
+                graphics.drawShip(Player.image, r.x, r.y, Player.width, Player.height, r.rotation, false);
+            }
+            if(halfExplosionAt){
+                halfExplosion.render(halfExplosionAt);
+            }
             if(Player.isAlive){
-                graphics.drawPlayer(Player);
+                if(!Player.beingCaptured){
+                    graphics.drawPlayer(Player);
+                    if(Player.dual){
+                        graphics.drawPlayer({image: Player.image, x: Player.x + Player.width, y: Player.y,
+                            width: Player.width, height: Player.height});
+                    }
+                }
                 playerExplosion.init();
             }
-            else{
+            else if(!Player.capturedLoss){
                 playerExplosion.render(Player);
             }
             if(Wave.roundOver && !readyState){

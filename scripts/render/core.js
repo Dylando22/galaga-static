@@ -34,9 +34,10 @@ MyGame.graphics = (function() {
     function drawSubTexture(image, index, subTextureWidth, centerX, centerY, sizeX, sizeY, rotation) {
         context.save();
 
-        context.translate(centerX, centerY);
-        context.rotate(rotation);
-        context.translate(-centerX, -centerY);
+        // Rotate around the middle of the sprite (x/y are its top-left corner)
+        context.translate(centerX + sizeX / 2, centerY + sizeY / 2);
+        context.rotate(rotation || 0);
+        context.translate(-(centerX + sizeX / 2), -(centerY + sizeY / 2));
         //
         // Pick the selected sprite from the sprite sheet to render
         context.drawImage(
@@ -180,6 +181,66 @@ MyGame.graphics = (function() {
 
     }
 
+    // A ship image drawn rotated about its center; tinted for a captured ship
+    function drawShip(image, x, y, width, height, rotation, tinted) {
+        if (!image.ready) return;
+        context.save();
+        context.translate(x + width / 2, y + height / 2);
+        context.rotate(rotation || 0);
+        if (tinted) {
+            context.filter = 'sepia(1) saturate(6) hue-rotate(-40deg)';
+        }
+        context.drawImage(image, -width / 2, -height / 2, width, height);
+        context.restore();
+    }
+
+    // Tractor beam: a widening cone with colored bands sliding down it.
+    // progress (0..1) is how far down the beam reaches.
+    function drawTractorBeam(centerX, top, bottom, progress, time) {
+        let fullLength = bottom - top;
+        let length = fullLength * progress;
+        if (length <= 0) return;
+        let topHalf = 6;
+        let bottomHalf = 45;
+        let endHalf = topHalf + (bottomHalf - topHalf) * progress;
+
+        context.save();
+        context.globalAlpha = 0.3;
+        let gradient = context.createLinearGradient(0, top, 0, bottom);
+        gradient.addColorStop(0, '#66ccff');
+        gradient.addColorStop(1, '#cc66ff');
+        context.fillStyle = gradient;
+        context.beginPath();
+        context.moveTo(centerX - topHalf, top);
+        context.lineTo(centerX + topHalf, top);
+        context.lineTo(centerX + endHalf, top + length);
+        context.lineTo(centerX - endHalf, top + length);
+        context.closePath();
+        context.fill();
+
+        let colors = ['#66ccff', '#ff66ff', '#ffffff'];
+        let spacing = 16;
+        let offset = (time * 90) % spacing;
+        context.globalAlpha = 0.85;
+        context.lineWidth = 3;
+        for (let y = top + offset, band = 0; y < top + length; y += spacing, band++) {
+            let half = topHalf + (bottomHalf - topHalf) * ((y - top) / fullLength);
+            context.strokeStyle = colors[(band + Math.floor(time * 6)) % colors.length];
+            context.beginPath();
+            context.moveTo(centerX - half, y);
+            context.quadraticCurveTo(centerX, y + 6, centerX + half, y);
+            context.stroke();
+        }
+        context.restore();
+    }
+
+    function drawFighterCaptured(){
+        context.lineWidth = 10;
+        context.font = '24px ArcadeClassic';
+        context.fillStyle = "red";
+        context.fillText("fighter captured", 215, 260);
+    }
+
     function drawParticle(particle){
         ctx.beginPath();
         ctx.arc(particle.center.x, particle.center.y, particle.size, 0, 2 * Math.PI);
@@ -205,7 +266,10 @@ MyGame.graphics = (function() {
         drawStats: drawStats,
         drawRound: drawRound,
         drawChallengeRound: drawChallengeRound,
-        drawParticle: drawParticle
+        drawParticle: drawParticle,
+        drawShip: drawShip,
+        drawTractorBeam: drawTractorBeam,
+        drawFighterCaptured: drawFighterCaptured
     };
 
     return api;

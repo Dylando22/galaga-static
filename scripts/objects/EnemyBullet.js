@@ -11,10 +11,24 @@ let enemyBullet = {
 
 let enemyBullets = []
 
+// Fire a bullet that angles toward the player's current position (like the
+// arcade game, shots are aimed but can only bend so far, so moving dodges them).
+function fireEnemyBullet(x, y) {
+    let newBullet = Object.assign({}, enemyBullet);
+    newBullet.x = x;
+    newBullet.y = y;
+    let dx = (Player.x + Player.width / 2) - (x + newBullet.width / 2);
+    let dy = Math.max(Player.y - y, 60);
+    newBullet.vx = Math.max(-2.5, Math.min(2.5, (dx / dy) * newBullet.speed));
+    enemyBullets.push(newBullet);
+    playSound('shoot');
+}
+
 function updateEnemyBullets() {
       for (let i = 0; i < enemyBullets.length; i++) {
         let bullet = enemyBullets[i];
         bullet.y +=  bullet.speed;
+        bullet.x += bullet.vx || 0;
       }
       checkPlayerCollision();
   }
@@ -25,17 +39,17 @@ function updateEnemyBullets() {
         if(bullet.y >= 600){
             enemyBullets.splice(i, 1);
         }
-        if(Player.isAlive 
+        if(Player.canAct()
             && bullet.x >= Player.x 
-            && bullet.x < Player.x + Player.width
+            && bullet.x < Player.x + Player.totalWidth()
             && bullet.y <= Player.y
             && bullet.y > Player.y - Player.height){
-                if(Player.lives > 0){
-                    Player.lives -= 1;
-                    enemyBullets = [];
-                    Player.isAlive = false;
+                enemyBullets.splice(i, 1);
+                i--;
+                Player.takeHit(bullet.x + bullet.width / 2);
+                if(!Player.isAlive){
+                    return;
                 }
-                playSound('playerDeath');
         }
       }      
   }

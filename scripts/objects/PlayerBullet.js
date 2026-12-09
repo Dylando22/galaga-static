@@ -36,6 +36,7 @@ function checkCollisions() {
         for(let j = 0; j< Wave.enemies.length; j++){
           let enemy = Wave.enemies[j];
           if( enemy.isAlive
+            && !enemy.rising
             && bullet.x >= enemy.x 
             && bullet.x < enemy.x + enemy.width
             && bullet.y <= enemy.y
@@ -46,6 +47,8 @@ function checkCollisions() {
               enemy.damaged = true;
               Player.hits += 1;
               bullets.splice(i, 1);
+              i--;
+              break; // one bullet, one hit
             }
             else{
               switch(enemy.type){
@@ -65,6 +68,12 @@ function checkCollisions() {
                   Player.score += 80;
                 }
                 break;
+                case "captive":
+                  // shooting your own captured ship scores nothing; once it turns hostile it's worth a lot
+                  if(enemy.hostile){
+                    Player.score += enemy.isDiving ? 1000 : 500;
+                  }
+                break;
                 case "bee":
                   if(enemy.isDiving){
                     Player.score += 100;
@@ -78,6 +87,8 @@ function checkCollisions() {
               enemy.isAlive = false;
               playSound('enemyDeath');
               bullets.splice(i, 1);
+              i--;
+              break; // one bullet, one hit
             }
           }
       }
